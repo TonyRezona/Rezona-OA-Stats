@@ -46,8 +46,8 @@ shows ⚠️ and the log says `not signed in`. Sign in again and replace the tok
           └─ src/store.ts ─► oa_account_snapshots  followers per day
                              oa_post_stats         each post's counts per day
                              oa_account_days       views / reach / new followers per day
- 09:30  daily card ◄── src/report.ts loadRows() + buildCard() ── Lark (or a hub, DIGEST_URL)
- Mon 10:00  weekly card → Lark
+ 09:30  daily card ◄── src/report.ts loadRows() + buildCard() ── Rezona daily hub (DIGEST_URL), else Lark
+ Mon 10:00  weekly card ── the same way (the hub's weekly merged card, Monday 14:00)
 ```
 
 All times are GMT+7, set with `OA_COLLECT_CRON`, `OA_DAILY_CRON` and `OA_REPORT_CRON`. Setting one to
@@ -56,6 +56,15 @@ All times are GMT+7, set with `OA_COLLECT_CRON`, `OA_DAILY_CRON` and `OA_REPORT_
 The card content is described in Hush-OA-Stats' README: the overview table, one panel per channel
 with its top posts, tiles and charts, and English followed by Chinese. Account numbers here are
 Buffer's, dated by UTC day. The latest day fills in a day later.
+
+## Rezona daily hub
+
+When `DIGEST_URL` is set, the bot sends its daily card (and its weekly one) to Rezona-Daily-Centralized
+as a card-only source `oa` (the hub's `docs/DIGEST.md`, "Card-only sources"). The hub replies with the
+card in the thread of its merged "Rezona Community" card. If the hub answers `cardAccepted: false`, is
+down, or refuses the digest, the bot posts the card to `LARK_CHAT_ID` itself, so no card is lost. The hub
+runs on the VM under pm2 on 127.0.0.1:8795. `docker-compose.hub.yml` puts the daemon on the host network
+so it can reach the hub.
 
 ## Run
 

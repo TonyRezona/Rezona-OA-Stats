@@ -58,7 +58,13 @@ async function sendReport(opts: { to?: string; print?: boolean } = {}): Promise<
   const end = new Date(`${today}T00:00:00+07:00`);
   const rows = await loadRows(today, weekAgo, start, end);
   if (!rows.length) { console.warn('[report] no snapshots yet: run a collect first'); return; }
-  await deliver(buildCard(rows, { from: weekAgo, to: yesterday, today }), 'weekly', rows.length, opts);
+  const card = buildCard(rows, { from: weekAgo, to: yesterday, today });
+  // The weekly card goes in the thread of the hub's weekly merged card when the hub takes it.
+  if (!opts.to && !opts.print) {
+    const res = await publishDigest(buildDigest(card, { period: 'weekly', from: weekAgo, today }));
+    if (res.cardAccepted) { console.log('[weekly] card handed to the daily hub; not posting it here'); return; }
+  }
+  await deliver(card, 'weekly', rows.length, opts);
 }
 
 /** Yesterday (GMT+7): followers now vs yesterday, and the posts published yesterday. */
@@ -81,7 +87,7 @@ async function sendDaily(opts: { to?: string; print?: boolean; day?: string } = 
   // Not for another --day, a --to test or --print.
   const yesterday = localDate(new Date(Date.now() - DAY));
   if (day === yesterday && !opts.to && !opts.print) {
-    const res = await publishDigest({ ...buildDigest(rows, { day, today }), cards: [card] });
+    const res = await publishDigest(buildDigest(card, { period: 'daily', from: day, today }));
     if (res.cardAccepted) { console.log('[daily] card handed to the daily hub; not posting it here'); return; }
   }
   await deliver(card, 'daily', rows.length, opts);
@@ -93,7 +99,8 @@ async function printDigest(): Promise<void> {
   const day = localDate(new Date(Date.now() - DAY));
   const start = new Date(`${day}T00:00:00+07:00`);
   const rows = await loadRows(today, day, start, new Date(start.getTime() + DAY));
-  console.log(JSON.stringify(buildDigest(rows, { day, today }), null, 2));
+  const card = buildCard(rows, { from: day, to: day, today, period: 'daily' });
+  console.log(JSON.stringify(buildDigest(card, { period: 'daily', from: day, today }), null, 2));
   console.log(process.env.DIGEST_URL ? `(sent with the daily card to ${process.env.DIGEST_URL})` : '(DIGEST_URL is not set: the daily card sends no digest)');
 }
 

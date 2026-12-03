@@ -1,95 +1,30 @@
-// The Hush daily hub digest: building it (pure) and sending it (a fake hub on localhost).
+// The Rezona daily hub digest: building it (pure) and sending it (a fake hub on localhost).
 //   npm test
 
 import assert from 'assert';
 import { createServer } from 'http';
 import { buildDigest, publishDigest } from '../digest';
-import { PlatformRow } from '../report';
-import { PostStats } from '../types';
 
 let passed = 0;
 async function test(name: string, fn: () => void | Promise<void>) { await fn(); passed++; console.log(`  ✓ ${name}`); }
 
-function post(over: Partial<PostStats> = {}): PostStats {
-  return {
-    postId: 'p1', url: 'https://example.com/p1', title: 'A post', publishedAt: new Date('2026-11-24T10:00:00+07:00'),
-    views: 1000, likes: 30, comments: 8, shares: 2, saves: 2, ...over,
-  };
-}
-function row(over: Partial<PlatformRow>): PlatformRow {
-  return { platform: 'tiktok', handle: 'h', followers: 100, followersBefore: 90, lastCollected: '2026-11-25', postsSupported: true, posts: [], ...over };
-}
-
-const DAY = { day: '2026-11-24', today: '2026-11-25', now: new Date('2026-11-25T02:00:00Z') };
-
 async function main() {
-  await test('envelope: source oa, report date today, window = the day reported (GMT+7)', () => {
-    const d = buildDigest([row({})], DAY);
-    assert.strictEqual(d.version, 1);
-    assert.strictEqual(d.source, 'oa');
-    assert.strictEqual(d.date, '2026-11-25');
-    assert.deepStrictEqual(d.window, { start: '2026-11-23T17:00:00.000Z', end: '2026-11-24T17:00:00.000Z' });
-    assert.strictEqual(d.generatedAt, '2026-11-25T02:00:00.000Z');
+  const CARD = { schema: '2.0', header: { title: { tag: 'plain_text', content: 'Rezona Official Accounts · Daily' } }, body: { elements: [] } };
+
+  await test('daily: platform oa, report date today, window = the day reported (GMT+7), the card as is', () => {
+    const d = buildDigest(CARD, { period: 'daily', from: '2026-11-24', today: '2026-11-25', now: new Date('2026-11-25T02:00:00Z') });
+    assert.deepStrictEqual(d, {
+      version: 1, platform: 'oa', period: 'daily', date: '2026-11-25',
+      window: { start: '2026-11-23T17:00:00.000Z', end: '2026-11-24T17:00:00.000Z' },
+      generatedAt: '2026-11-25T02:00:00.000Z', card: CARD,
+    });
   });
 
-  await test('followers in report order, delta only when the day before is known', () => {
-    const d = buildDigest([
-      row({ platform: 'x', followers: 85, followersBefore: 84 }),
-      row({ platform: 'tiktok', followers: 120, followersBefore: 125 }),
-      row({ platform: 'threads', followers: 22, followersBefore: null }),
-      row({ platform: 'linkedin', followers: null, followersBefore: null, postsSupported: false }),
-    ], DAY);
-    assert.deepStrictEqual(d.data.followers, [
-      { label: 'TikTok', total: 120, delta: -5 },
-      { label: 'Threads', total: 22 },
-      { label: 'X', total: 85, delta: 1 },
-    ]);
-  });
-
-  await test('channel codes: the redemptions on the day of each channel with codes set, 0 included', () => {
-    const r = { codes: ['HUSHTT'], days: [{ date: '2026-11-24', count: 3 }, { date: '2026-11-23', count: 9 }], total: 12, lastRead: '2026-11-25' };
-    const d = buildDigest([
-      row({ platform: 'instagram', redeems: { ...r, codes: ['HUSHIG'], days: [] } }),
-      row({ platform: 'tiktok', redeems: r }),
-      row({ platform: 'facebook' }),
-    ], DAY);
-    assert.deepStrictEqual(d.data.codes, [{ label: 'TikTok', count: 3 }, { label: 'Instagram', count: 0 }]);
-    assert.ok(!('codes' in buildDigest([row({})], DAY).data));
-  });
-
-  await test('posts: most viewed first, engagement as a percent of views, nothing invented', () => {
-    const d = buildDigest([
-      row({ platform: 'tiktok', posts: [post({ postId: 'a', title: 'Pick  a\ndoor', views: 2100, likes: 80, comments: 8, shares: 0, saves: 0 })] }),
-      row({ platform: 'facebook', posts: [post({ postId: 'b', title: null, url: null, views: null, likes: 5 })] }),
-      row({ platform: 'youtube', posts: [post({ postId: 'c', views: 0, likes: 0, comments: 0, shares: 0, saves: 0 })] }),
-    ], DAY);
-    assert.deepStrictEqual(d.data.posts, [
-      { platform: 'TikTok', title: 'Pick a door', url: 'https://example.com/p1', views: 2100, engagementPct: 4.2 },
-      { platform: 'YouTube', title: 'A post', url: 'https://example.com/p1', views: 0 },
-      { platform: 'Facebook' },
-    ]);
-  });
-
-  await test('no posts that day: an empty list (measured, zero), not left out', () => {
-    assert.deepStrictEqual(buildDigest([row({})], DAY).data.posts, []);
-  });
-
-  await test('feeds: only the platforms not collected today', () => {
-    assert.strictEqual(buildDigest([row({})], DAY).feeds, undefined);
-    const d = buildDigest([row({}), row({ platform: 'instagram', lastCollected: '2026-11-23' })], DAY);
-    assert.deepStrictEqual(d.feeds, [{ label: 'Instagram', status: 'failed', note: 'not collected today' }]);
-  });
-
-  await test('a platform not collected today: last known total, no change (it would be an older day\'s)', () => {
-    const d = buildDigest([
-      row({ platform: 'tiktok', followers: 230, followersBefore: 193, lastCollected: '2026-11-25' }),
-      row({ platform: 'instagram', followers: 330, followersBefore: 287, lastCollected: '2026-11-24' }),
-    ], DAY);
-    assert.deepStrictEqual(d.data.followers, [
-      { label: 'TikTok', total: 230, delta: 37 },
-      { label: 'Instagram', total: 330 },
-    ]);
-    assert.deepStrictEqual(d.feeds, [{ label: 'Instagram', status: 'failed', note: 'not collected today' }]);
+  await test('weekly: the 7 days up to the report date\'s midnight', () => {
+    const d = buildDigest(CARD, { period: 'weekly', from: '2026-11-23', today: '2026-11-30' });
+    assert.strictEqual(d.period, 'weekly');
+    assert.strictEqual(d.date, '2026-11-30');
+    assert.deepStrictEqual(d.window, { start: '2026-11-22T17:00:00.000Z', end: '2026-11-29T17:00:00.000Z' });
   });
 
   // ── sending ──
@@ -106,7 +41,7 @@ async function main() {
   });
   await new Promise<void>(r => hub.listen(0, '127.0.0.1', r));
   const port = (hub.address() as any).port;
-  const digest = { ...buildDigest([row({})], DAY), cards: [{ header: {}, elements: [] }] };
+  const digest = buildDigest(CARD, { period: 'daily', from: '2026-11-24', today: '2026-11-25' });
 
   try {
     await test('off while DIGEST_URL is empty', async () => {
@@ -122,8 +57,8 @@ async function main() {
       replies.push({ status: 202, body: { ok: true, cardAccepted: true, warnings: [] } });
       assert.deepStrictEqual(await publishDigest(digest, 1, 0), { sent: true, cardAccepted: true });
       assert.strictEqual(seen[0].auth, 'Bearer tok');
-      assert.strictEqual(seen[0].body.source, 'oa');
-      assert.strictEqual(seen[0].body.cards.length, 1);
+      assert.strictEqual(seen[0].body.platform, 'oa');
+      assert.deepStrictEqual(seen[0].body.card, CARD);
     });
 
     await test('a refusal is not retried, and the bot posts its own card', async () => {

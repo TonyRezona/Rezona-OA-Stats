@@ -1,0 +1,9 @@
+# The Rezona daily hub (Rezona-Daily-Centralized) runs under pm2 on the VM, on 127.0.0.1:8795: the daemon joins
+# the VM's network to reach it, and reaches its own database on the published port.
+#   .env: COMPOSE_FILE=docker-compose.yml:docker-compose.hub.yml
+#         DIGEST_URL=http://127.0.0.1:8795/v1/digests
+services:
+  oa:
+    network_mode: host
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-oa}:${POSTGRES_PASSWORD:-oa}@127.0.0.1:${OA_DB_PORT:-5225}/${POSTGRES_DB:-oa}"

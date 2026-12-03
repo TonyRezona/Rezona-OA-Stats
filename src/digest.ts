@@ -1,89 +1,44 @@
-// Daily digest for a daily hub (the Hush hub's contract: Hush-Daily-Centralized docs/DIGEST.md).
+// The bot's card handed to the Rezona daily hub (Rezona-Daily-Centralized), which replies with it in the
+// thread of its merged "Rezona Community" card. The hub takes this bot as a card-only source ("oa"): the
+// digest carries the card and no numbers (contract: the hub's docs/DIGEST.md, "Card-only sources").
 //
-// The daily card's numbers, POSTed to DIGEST_URL so the hub can merge the
-// official accounts with other bots into one Lark card.
-// This bot fills the card's "Official accounts" section. The contract is
-// docs/DIGEST.md in the hub's repo.
-//
-// Off unless DIGEST_URL is set. Never throws: the hub being down never stops
-// or delays the daily card.
-//
-// The digest also carries this bot's own daily card. When the hub posts it in
-// the merged card's thread it answers cardAccepted: true and the bot skips its
-// own post; otherwise the bot posts it itself, as before.
-
-import { PlatformRow, engagementOf, redeemsIn } from './report';
-import { PLATFORM_LABEL, PLATFORMS } from './types';
+// Off unless DIGEST_URL is set. Never throws: the hub being down never stops or delays the card. When the
+// hub takes the card it answers cardAccepted: true and the bot skips its own post; otherwise the bot posts
+// it itself, as before.
 
 const DAY = 86_400_000;
 
-// A field left out was not measured (the hub's card shows "—"); 0 or [] was
-// measured and is zero.
 export interface Digest {
   version: 1;
-  source: 'oa';
+  platform: 'oa';
+  period: 'daily' | 'weekly';
+  /** Report date (GMT+7). Weekly: the day the weekly card goes out. */
   date: string;
   window: { start: string; end: string };
   generatedAt: string;
-  feeds?: Array<{ label: string; status: 'failed'; note: string }>;
-  data: {
-    followers: Array<{ label: string; total: number; delta?: number }>;
-    posts: Array<{ platform: string; title?: string; url?: string; views?: number; engagementPct?: number }>;
-    /** Redemptions of each channel's invite codes on the day (left out when no codes are set). */
-    codes?: Array<{ label: string; count: number }>;
-  };
-  cards?: object[];
+  card: object;
 }
 
 export interface DigestResult {
   sent: boolean;          // the hub stored it
-  cardAccepted: boolean;  // the hub will post `cards`: don't post them to Lark again
+  cardAccepted: boolean;  // the hub will post the card: don't post it to Lark again
 }
 
 /**
- * `day` is the day reported (YYYY-MM-DD, GMT+7): its posts, and followers on
- * the latest snapshot vs the one before that day. `today` is the report date.
+ * Daily: `from` = the day reported, its 24 h (GMT+7); `today` = the report date.
+ * Weekly: `from` = the first of the 7 days, `today` = the report date (the window ends at its midnight).
  */
-export function buildDigest(rows: PlatformRow[], opts: { day: string; today: string; now?: Date }): Digest {
-  const start = new Date(`${opts.day}T00:00:00+07:00`);
-  const ordered = [...rows].sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform));
-
-  // Only the platforms with a problem: a ✅ for each of eight platforms would crowd the card's Sources line.
-  const stale = ordered.filter(r => r.lastCollected < opts.today);
-
-  // A platform not collected today shows its last known total with no change: the change on its
-  // last snapshot is an older day's (or several days'), and would read as today's.
-  const followers = ordered
-    .filter(r => r.followers !== null)
-    .map(r => ({
-      label: PLATFORM_LABEL[r.platform],
-      total: r.followers!,
-      ...(r.followersBefore !== null && r.lastCollected >= opts.today ? { delta: r.followers! - r.followersBefore } : {}),
-    }));
-
-  // Most viewed first, as in the bot's own card.
-  const posts = ordered
-    .flatMap(r => r.posts.map(p => ({ r, p })))
-    .sort((a, b) => (b.p.views ?? -1) - (a.p.views ?? -1) || engagementOf(b.p) - engagementOf(a.p))
-    .map(({ r, p }) => ({
-      platform: PLATFORM_LABEL[r.platform],
-      ...(p.title ? { title: p.title.replace(/\s+/g, ' ').trim().slice(0, 120) } : {}),
-      ...(p.url ? { url: p.url } : {}),
-      ...(p.views !== null ? { views: p.views } : {}),
-      ...(p.views ? { engagementPct: Math.round((engagementOf(p) / p.views) * 1000) / 10 } : {}),
-    }));
-
-  // Channel codes: only the channels with codes set (OA_INVITE_CODES), 0 included.
-  const codes = ordered.filter(r => r.redeems).map(r => ({ label: PLATFORM_LABEL[r.platform], count: redeemsIn(r.redeems!, opts.day, opts.day) }));
-
+export function buildDigest(card: object, opts: { period: 'daily' | 'weekly'; from: string; today: string; now?: Date }): Digest {
+  const start = new Date(`${opts.from}T00:00:00+07:00`);
+  const end = opts.period === 'daily' ? new Date(start.getTime() + DAY) : new Date(`${opts.today}T00:00:00+07:00`);
   return {
     version: 1,
-    source: 'oa',
+    platform: 'oa',
+    period: opts.period,
     date: opts.today,
-    window: { start: start.toISOString(), end: new Date(start.getTime() + DAY).toISOString() },
+    window: { start: start.toISOString(), end: end.toISOString() },
     generatedAt: (opts.now ?? new Date()).toISOString(),
-    ...(stale.length ? { feeds: stale.map(r => ({ label: PLATFORM_LABEL[r.platform], status: 'failed' as const, note: 'not collected today' })) } : {}),
-    data: { followers, posts, ...(codes.length ? { codes } : {}) },
+    card,
   };
 }
 
