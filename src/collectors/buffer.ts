@@ -34,7 +34,8 @@ export function bufferConfigured(): boolean {
 async function gql(operation: string, query: string, variables: object = {}): Promise<any> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (env('BUFFER_TOKEN')) headers.authorization = `Bearer ${env('BUFFER_TOKEN')}`;
-  if (env('BUFFER_COOKIE')) headers.cookie = env('BUFFER_COOKIE');
+  // Cookies are only taken from Buffer's own web origin.
+  if (env('BUFFER_COOKIE')) { headers.cookie = env('BUFFER_COOKIE'); headers.origin = 'https://publish.buffer.com'; }
   const res = await fetch(`${GRAPH()}?_o=${operation}`, {
     method: 'POST', headers, body: JSON.stringify({ operationName: operation, query, variables }),
     signal: AbortSignal.timeout(30_000),
