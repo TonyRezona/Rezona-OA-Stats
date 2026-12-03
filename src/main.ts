@@ -15,6 +15,7 @@ import { buildDigest, publishDigest } from './digest';
 import { env } from './http';
 import { PLATFORM_LABEL } from './types';
 import { resetBuffer } from './collectors/buffer';
+import { refreshSession, sessionConfigured } from './buffer-session';
 
 const DAY = 86_400_000;
 
@@ -136,6 +137,15 @@ async function main() {
     try { await fn(); } catch (err) { console.error('[oa] run failed:', err); } finally { busy = false; }
   };
   cron.schedule(collectCron, guarded(() => collectAll(true)), { timezone: TZ });
+  // Keep the Buffer sign-in in use, so it never sits idle long enough to end.
+  const keepAlive = env('OA_BUFFER_REFRESH_CRON') || '10 */3 * * *';
+  if (sessionConfigured() && keepAlive !== 'off') {
+    if (!cron.validate(keepAlive)) throw new Error(`Invalid OA_BUFFER_REFRESH_CRON "${keepAlive}"`);
+    cron.schedule(keepAlive, async () => {
+      try { const r = await refreshSession(); console.log(`[buffer] session refreshed (token for ${r.expiresIn}s)`); }
+      catch (err: any) { console.error(`[buffer] ${err?.message || err}`); }
+    }, { timezone: TZ });
+  }
   if (reportCron !== 'off') cron.schedule(reportCron, guarded(() => sendReport()), { timezone: TZ });
   if (dailyCron !== 'off') cron.schedule(dailyCron, guarded(() => sendDaily()), { timezone: TZ });
   console.log(`[oa] collect "${collectCron}", daily "${dailyCron}", weekly "${reportCron}" (${TZ}); first collect now`);

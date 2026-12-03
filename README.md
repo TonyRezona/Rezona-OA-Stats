@@ -27,17 +27,28 @@ service has more than one channel, only the first one is read.
 
 ### Sign-in
 
-`BUFFER_TOKEN` holds the value of the `buffer_access_token` cookie from a browser signed in to
-publish.buffer.com. To get it: DevTools → Network → any `graph.buffer.com` request → Request Headers →
-`cookie:`. The bot sends it as `Authorization: Bearer …`. `BUFFER_COOKIE`, a whole Cookie header
-from the same session, works as well.
+The bot signs in the same way Buffer's own web app does. The web app's access token (cookie
+`buffer_access_token`) lives only minutes. Before it runs out, the app calls
+`POST callbacks.buffer.com/auth/oidc/refresh` with its session cookie `_oidc_session`, and Buffer sends a
+new token back.
+
+The bot holds a session of its own in `BUFFER_SESSION`. It asks for a fresh token before it reads
+anything, and refreshes every 3 hours (`OA_BUFFER_REFRESH_CRON`) so the session never sits idle. If Buffer
+sends a new `_oidc_session` back, the bot keeps it in the `buffer_session` table. Setting a new
+`BUFFER_SESSION` in `.env` replaces it.
+
+To get a session:
+1. Open a private window and sign in to publish.buffer.com.
+2. DevTools → Application → Cookies → `https://publish.buffer.com` → copy the value of `_oidc_session`.
+3. Close the window **without signing out**. Signing out ends the session.
+
+Use this session for the bot only. A browser that keeps using the same session can replace the token
+the bot holds. When the session ends, the log says `Buffer refresh refused: the session has ended`, and
+every channel shows ⚠️ until a new `BUFFER_SESSION` is set.
 
 A personal API key from publish.buffer.com/settings/api does **not** work. On `api.buffer.com`, Buffer
-answers the insights queries with `FORBIDDEN`. On `graph.buffer.com` it answers "Please use
-api.buffer.com". The key can only read posts.
-
-The token stops working when its browser session ends, for example on sign-out. Every channel then
-shows ⚠️ and the log says `not signed in`. Sign in again and replace the token.
+answers the insights queries with `FORBIDDEN`. The key can only read posts. A `buffer_access_token` value
+copied into `BUFFER_TOKEN` works only for minutes: use it for tests only.
 
 ## Pipeline
 

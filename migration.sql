@@ -61,3 +61,12 @@ ALTER TABLE oa_post_stats ADD COLUMN IF NOT EXISTS follows BIGINT;
 ALTER TABLE oa_post_stats ADD COLUMN IF NOT EXISTS profile_visits BIGINT;
 ALTER TABLE oa_account_days ADD COLUMN IF NOT EXISTS new_followers BIGINT;
 ALTER TABLE oa_account_days ADD COLUMN IF NOT EXISTS profile_views BIGINT;
+
+-- The Buffer web sign-in the bot keeps alive (src/buffer-session.ts): the latest _oidc_session Buffer sent
+-- back, and the BUFFER_SESSION it started from (a new one in the env replaces it).
+CREATE TABLE IF NOT EXISTS buffer_session (
+  id          INT         PRIMARY KEY,
+  session     TEXT        NOT NULL,
+  seed        TEXT        NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

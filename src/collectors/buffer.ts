@@ -7,14 +7,15 @@
 // It is not documented and may change: a failing query is logged and that channel shows ⚠️ on the card.
 //
 // Sign-in, one of:
-//   BUFFER_TOKEN   the buffer_access_token cookie of a signed-in browser, sent as "Authorization: Bearer …"
-//                  (a personal API key is refused the insights: FORBIDDEN)
-//   BUFFER_COOKIE  a whole Cookie header of a request to graph.buffer.com from a signed-in browser
-// Both end with that browser session.
+//   BUFFER_SESSION a web sign-in the bot keeps alive itself (src/buffer-session.ts): the one that lasts
+//   BUFFER_TOKEN   a buffer_access_token cookie, sent as "Authorization: Bearer …": lives only minutes (tests)
+//   BUFFER_COOKIE  a whole Cookie header from a signed-in browser: the same (tests)
+// A personal API key is refused the insights (FORBIDDEN).
 // BUFFER_ORG_ID: the organization; default the account's first one.
 
 import { AccountDay, Collector, CollectResult, Platform, PostStats } from '../types';
 import { env, HttpError, num } from '../http';
+import { dropSessionToken, sessionConfigured, sessionToken } from '../buffer-session';
 
 const GRAPH = () => env('BUFFER_GRAPH_URL') || 'https://graph.buffer.com/';
 const DAY = 86_400_000;
@@ -28,14 +29,15 @@ export const SERVICE_PLATFORM: Record<string, Platform> = {
 };
 
 export function bufferConfigured(): boolean {
-  return !!(env('BUFFER_TOKEN') || env('BUFFER_COOKIE'));
+  return !!(sessionConfigured() || env('BUFFER_TOKEN') || env('BUFFER_COOKIE'));
 }
 
-async function gql(operation: string, query: string, variables: object = {}): Promise<any> {
+async function gql(operation: string, query: string, variables: object = {}, retried = false): Promise<any> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (env('BUFFER_TOKEN')) headers.authorization = `Bearer ${env('BUFFER_TOKEN')}`;
+  if (sessionConfigured()) headers.authorization = `Bearer ${await sessionToken()}`;
+  else if (env('BUFFER_TOKEN')) headers.authorization = `Bearer ${env('BUFFER_TOKEN')}`;
   // Cookies are only taken from Buffer's own web origin.
-  if (env('BUFFER_COOKIE')) { headers.cookie = env('BUFFER_COOKIE'); headers.origin = 'https://publish.buffer.com'; }
+  else if (env('BUFFER_COOKIE')) { headers.cookie = env('BUFFER_COOKIE'); headers.origin = 'https://publish.buffer.com'; }
   const res = await fetch(`${GRAPH()}?_o=${operation}`, {
     method: 'POST', headers, body: JSON.stringify({ operationName: operation, query, variables }),
     signal: AbortSignal.timeout(30_000),
@@ -45,7 +47,9 @@ async function gql(operation: string, query: string, variables: object = {}): Pr
   try { data = JSON.parse(text); } catch { /* not JSON */ }
   const authError = data?.errors?.find((e: any) => e?.extensions?.code === 'UNAUTHENTICATED');
   if (res.status === 401 || authError) {
-    throw new HttpError(401, `Buffer ${operation}: not signed in (BUFFER_TOKEN / BUFFER_COOKIE refused or expired)`, data);
+    // The session's token may have been replaced (e.g. by a browser on the same session): one fresh try.
+    if (sessionConfigured() && !retried) { dropSessionToken(); return gql(operation, query, variables, true); }
+    throw new HttpError(401, `Buffer ${operation}: not signed in (BUFFER_SESSION / BUFFER_TOKEN / BUFFER_COOKIE refused or expired)`, data);
   }
   if (!res.ok || !data) throw new HttpError(res.status, `Buffer ${operation}: HTTP ${res.status} ${text.slice(0, 300)}`, data);
   if (data.errors?.length) throw new Error(`Buffer ${operation}: ${data.errors.map((e: any) => e.message).join('; ')}`);

@@ -5,6 +5,7 @@ import assert from 'assert';
 import { summarize, compact, fmtChange, fmtEr, buildCard, PlatformRow, redeemsIn, redeemSeries, Redeems, metaDayStartVn, accountViews, accountPeriod, daysFromTotals, fmtWatch, cleanUrl, MAX_CARD_BYTES, MAX_WEEKLY_CARD_BYTES } from '../report';
 import { PostStats } from '../types';
 import { daysFromSeries, mediaTypeOf, postFromNode } from '../collectors/buffer';
+import { cookieValue } from '../buffer-session';
 
 let passed = 0;
 function test(name: string, fn: () => void) { fn(); passed++; console.log(`  ✓ ${name}`); }
@@ -294,6 +295,18 @@ test('Buffer post: metrics by type, title from the metadata, kind of post', () =
   assert.strictEqual(mediaTypeOf('tiktok', 'post'), 'video');
   assert.strictEqual(mediaTypeOf('youtube', 'post'), 'video');
   assert.strictEqual(mediaTypeOf('instagram', 'carousel'), 'carousel');
+});
+
+test('Buffer refresh: the cookies read from Set-Cookie headers', () => {
+  const set = [
+    'AWSALB=x; Expires=Thu, 10 Dec 2026 08:05:16 GMT; Path=/',
+    'buffer_access_token=abc%2Bdef; Domain=.buffer.com; Path=/; HttpOnly; Secure; SameSite=Lax',
+    '_oidc_session=s2; Path=/; HttpOnly',
+  ];
+  assert.strictEqual(cookieValue(set, 'buffer_access_token'), 'abc+def');
+  assert.strictEqual(cookieValue(set, '_oidc_session'), 's2');
+  assert.strictEqual(cookieValue(set, 'missing'), null);
+  assert.strictEqual(cookieValue(['buffer_access_token=; Max-Age=0'], 'buffer_access_token'), null);
 });
 
 console.log(`\n${passed} passed`);
