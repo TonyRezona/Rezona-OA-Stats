@@ -27,14 +27,17 @@ service has more than one channel, only the first one is read.
 
 ### Sign-in
 
-You need one of these two variables in `.env`:
+`BUFFER_TOKEN` holds the value of the `buffer_access_token` cookie from a browser signed in to
+publish.buffer.com. To get it: DevTools → Network → any `graph.buffer.com` request → Request Headers →
+`cookie:`. The bot sends it as `Authorization: Bearer …`. `BUFFER_COOKIE`, a whole Cookie header
+from the same session, works as well.
 
-- `BUFFER_TOKEN`: sent as `Authorization: Bearer …`. Use a personal API key from
-  publish.buffer.com/settings/api, if `graph.buffer.com` accepts it.
-- `BUFFER_COOKIE`: the Cookie header of a request to `graph.buffer.com` from a browser signed in to
-  Buffer. To get it: DevTools → Network → any `graph.buffer.com` request → Copy as cURL, then take the
-  cookie value. The cookie expires. When it does, every channel shows ⚠️ and the log says
-  `not signed in`.
+A personal API key from publish.buffer.com/settings/api does **not** work. On `api.buffer.com`, Buffer
+answers the insights queries with `FORBIDDEN`. On `graph.buffer.com` it answers "Please use
+api.buffer.com". The key can only read posts.
+
+The token stops working when its browser session ends, for example on sign-out. Every channel then
+shows ⚠️ and the log says `not signed in`. Sign in again and replace the token.
 
 ## Pipeline
 

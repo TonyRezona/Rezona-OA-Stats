@@ -7,8 +7,10 @@
 // It is not documented and may change: a failing query is logged and that channel shows ⚠️ on the card.
 //
 // Sign-in, one of:
-//   BUFFER_TOKEN   sent as "Authorization: Bearer …" (a personal API key, if Buffer accepts it here)
-//   BUFFER_COOKIE  the Cookie header of a request to graph.buffer.com from a signed-in browser (expires)
+//   BUFFER_TOKEN   the buffer_access_token cookie of a signed-in browser, sent as "Authorization: Bearer …"
+//                  (a personal API key is refused the insights: FORBIDDEN)
+//   BUFFER_COOKIE  a whole Cookie header of a request to graph.buffer.com from a signed-in browser
+// Both end with that browser session.
 // BUFFER_ORG_ID: the organization; default the account's first one.
 
 import { AccountDay, Collector, CollectResult, Platform, PostStats } from '../types';
