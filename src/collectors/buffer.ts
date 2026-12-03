@@ -7,7 +7,7 @@
 // It is not documented and may change: a failing query is logged and that channel shows ⚠️ on the card.
 //
 // Sign-in, one of:
-//   BUFFER_SESSION a web sign-in the bot keeps alive itself (src/buffer-session.ts): the one that lasts
+//   BUFFER_REFRESH_TOKEN  Buffer's web refresh token; the bot gets its own access tokens (src/buffer-session.ts)
 //   BUFFER_TOKEN   a buffer_access_token cookie, sent as "Authorization: Bearer …": lives only minutes (tests)
 //   BUFFER_COOKIE  a whole Cookie header from a signed-in browser: the same (tests)
 // A personal API key is refused the insights (FORBIDDEN).
@@ -49,7 +49,7 @@ async function gql(operation: string, query: string, variables: object = {}, ret
   if (res.status === 401 || authError) {
     // The session's token may have been replaced (e.g. by a browser on the same session): one fresh try.
     if (sessionConfigured() && !retried) { dropSessionToken(); return gql(operation, query, variables, true); }
-    throw new HttpError(401, `Buffer ${operation}: not signed in (BUFFER_SESSION / BUFFER_TOKEN / BUFFER_COOKIE refused or expired)`, data);
+    throw new HttpError(401, `Buffer ${operation}: not signed in (BUFFER_REFRESH_TOKEN / BUFFER_TOKEN / BUFFER_COOKIE refused or expired)`, data);
   }
   if (!res.ok || !data) throw new HttpError(res.status, `Buffer ${operation}: HTTP ${res.status} ${text.slice(0, 300)}`, data);
   if (data.errors?.length) throw new Error(`Buffer ${operation}: ${data.errors.map((e: any) => e.message).join('; ')}`);

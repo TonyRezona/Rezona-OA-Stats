@@ -27,28 +27,27 @@ service has more than one channel, only the first one is read.
 
 ### Sign-in
 
-The bot signs in the same way Buffer's own web app does. The web app's access token (cookie
-`buffer_access_token`) lives only minutes. Before it runs out, the app calls
-`POST callbacks.buffer.com/auth/oidc/refresh` with its session cookie `_oidc_session`, and Buffer sends a
-new token back.
+The bot signs in the same way Buffer's own web app does. The app's access token (cookie
+`buffer_access_token`) lasts an hour. Before it runs out, the app calls
+`POST callbacks.buffer.com/auth/oidc/refresh`. That request carries the cookie `buffer_refresh_token`
+(domain `callbacks.buffer.com`, path `/auth/oidc`, valid a year), and Buffer answers with a new access
+token and a new refresh token.
 
-The bot holds a session of its own in `BUFFER_SESSION`. It asks for a fresh token before it reads
-anything, and refreshes every 3 hours (`OA_BUFFER_REFRESH_CRON`) so the session never sits idle. If Buffer
-sends a new `_oidc_session` back, the bot keeps it in the `buffer_session` table. Setting a new
-`BUFFER_SESSION` in `.env` replaces it.
+The bot holds the refresh token in `BUFFER_REFRESH_TOKEN`. It gets a fresh access token before it reads
+anything, and refreshes every 3 hours (`OA_BUFFER_REFRESH_CRON`). It keeps the refresh token Buffer sends
+back each time in the `buffer_session` table. Setting a new `BUFFER_REFRESH_TOKEN` in `.env` replaces it.
 
-To get a session:
-1. Open a private window and sign in to publish.buffer.com.
-2. DevTools → Application → Cookies → `https://publish.buffer.com` → copy the value of `_oidc_session`.
-3. Close the window **without signing out**. Signing out ends the session.
+To get the refresh token:
+1. In a browser signed in to Buffer, open https://callbacks.buffer.com/auth/oidc/refresh.
+2. DevTools → Application → Cookies → `https://callbacks.buffer.com` → copy the value of
+   `buffer_refresh_token` as it is (`rt-v1%2F…`, not URL-decoded).
 
-Use this session for the bot only. A browser that keeps using the same session can replace the token
-the bot holds. When the session ends, the log says `Buffer refresh refused: the session has ended`, and
-every channel shows ⚠️ until a new `BUFFER_SESSION` is set.
+Signing out of Buffer in that browser ends the sign-in. The log then says `Buffer refresh refused`, and
+every channel shows ⚠️ until a new `BUFFER_REFRESH_TOKEN` is set.
 
 A personal API key from publish.buffer.com/settings/api does **not** work. On `api.buffer.com`, Buffer
 answers the insights queries with `FORBIDDEN`. The key can only read posts. A `buffer_access_token` value
-copied into `BUFFER_TOKEN` works only for minutes: use it for tests only.
+copied into `BUFFER_TOKEN` stops working within the hour: use it for tests only.
 
 ## Pipeline
 

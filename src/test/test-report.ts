@@ -301,10 +301,10 @@ test('Buffer refresh: the cookies read from Set-Cookie headers', () => {
   const set = [
     'AWSALB=x; Expires=Thu, 10 Dec 2026 08:05:16 GMT; Path=/',
     'buffer_access_token=abc%2Bdef; Domain=.buffer.com; Path=/; HttpOnly; Secure; SameSite=Lax',
-    '_oidc_session=s2; Path=/; HttpOnly',
+    'buffer_refresh_token=rt-v1%2Fx.y; Max-Age=31536000; Domain=callbacks.buffer.com; Path=/auth/oidc',
   ];
-  assert.strictEqual(cookieValue(set, 'buffer_access_token'), 'abc+def');
-  assert.strictEqual(cookieValue(set, '_oidc_session'), 's2');
+  assert.strictEqual(cookieValue(set, 'buffer_access_token'), 'abc%2Bdef');            // as sent, not decoded
+  assert.strictEqual(cookieValue(set, 'buffer_refresh_token'), 'rt-v1%2Fx.y');
   assert.strictEqual(cookieValue(set, 'missing'), null);
   assert.strictEqual(cookieValue(['buffer_access_token=; Max-Age=0'], 'buffer_access_token'), null);
 });
