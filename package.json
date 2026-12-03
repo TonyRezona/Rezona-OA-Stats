@@ -1,0 +1,29 @@
+{
+  "name": "rezona-oa-stats",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Followers and engagement of Rezona's official accounts, read from Buffer, snapshotted daily, reported to Lark",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "collect": "tsx src/main.ts --collect",
+    "report": "tsx src/main.ts --report",
+    "daily": "tsx src/main.ts --daily",
+    "dry-run": "tsx src/main.ts --dry-run",
+    "digest": "tsx src/main.ts --digest",
+    "test": "tsx src/test/test-report.ts && tsx src/test/test-digest.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.0",
+    "node-cron": "^3.0.3",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/node-cron": "^3.0.11",
+    "@types/pg": "^8.11.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

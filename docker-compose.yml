@@ -1,0 +1,62 @@
+# Rezona OA stats (from Buffer).
+#   docker compose up -d --build                  Postgres + migration + daemon
+#   docker compose logs -f oa
+#   docker compose run --rm oa npm run dry-run    any npm script inside the image
+
+name: rezona-oa-stats
+
+x-database-url: &database-url "postgresql://${POSTGRES_USER:-oa}:${POSTGRES_PASSWORD:-oa}@db:5432/${POSTGRES_DB:-oa}"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-oa}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oa}
+      POSTGRES_DB: ${POSTGRES_DB:-oa}
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - "127.0.0.1:${OA_DB_PORT:-5225}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    image: postgres:16-alpine
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-oa}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-oa}
+      PGDATABASE: ${POSTGRES_DB:-oa}
+    volumes:
+      - ./migration.sql:/migration.sql:ro
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-q", "-f", "/migration.sql"]
+    restart: "no"
+
+  oa:
+    build: .
+    image: rezona-oa-stats
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  pgdata:
