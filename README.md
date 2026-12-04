@@ -45,6 +45,14 @@ To get the refresh token:
 Signing out of Buffer in that browser ends the sign-in. The log then says `Buffer refresh refused`, and
 every channel shows ⚠️ until a new `BUFFER_REFRESH_TOKEN` is set.
 
+When a refresh fails, the bot tries again after 1 and 3 minutes. If it still fails:
+- it posts an alert to `OA_ALERT_CHAT` once, with how to fix it, and posts again when the sign-in works;
+- the card adds a red line under the overview saying since when Buffer could not be read.
+
+Use a session for the bot alone: sign in in a private window, copy the cookie, and close the window
+without signing out. A browser using the same session refreshes it too, and one side's refresh can end
+the other's. On 2026-12-03 a shared session broke within hours.
+
 A personal API key from publish.buffer.com/settings/api does **not** work. On `api.buffer.com`, Buffer
 answers the insights queries with `FORBIDDEN`. The key can only read posts. A `buffer_access_token` value
 copied into `BUFFER_TOKEN` stops working within the hour: use it for tests only.

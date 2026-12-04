@@ -6,6 +6,7 @@ import { summarize, compact, fmtChange, fmtEr, buildCard, PlatformRow, redeemsIn
 import { PostStats } from '../types';
 import { daysFromSeries, mediaTypeOf, postFromNode } from '../collectors/buffer';
 import { cookieValue } from '../buffer-session';
+import { alertCard, vnTime } from '../health';
 
 let passed = 0;
 function test(name: string, fn: () => void) { fn(); passed++; console.log(`  ✓ ${name}`); }
@@ -307,6 +308,22 @@ test('Buffer refresh: the cookies read from Set-Cookie headers', () => {
   assert.strictEqual(cookieValue(set, 'buffer_refresh_token'), 'rt-v1%2Fx.y');
   assert.strictEqual(cookieValue(set, 'missing'), null);
   assert.strictEqual(cookieValue(['buffer_access_token=; Max-Age=0'], 'buffer_access_token'), null);
+});
+
+test('Buffer sign-in failing: a red line under the overview, in both languages; none when it works', () => {
+  const rows: PlatformRow[] = [{ platform: 'tiktok', handle: 'h', followers: 100, followersBefore: 90, lastCollected: '2026-12-03', postsSupported: true, posts: [] }];
+  const opts = { from: '2026-12-03', to: '2026-12-03', today: '2026-12-04', period: 'daily' as const };
+  const card = JSON.stringify(buildCard(rows, { ...opts, sourceIssue: { since: '03/12 21:10', lastOk: '03/12 18:10' } }));
+  assert.ok(card.includes('Buffer could not be read since 03/12 21:10') && card.includes('read 03/12 18:10'));
+  assert.ok(card.includes('自 03/12 21:10（GMT+7）起无法读取 Buffer'));
+  assert.ok(!JSON.stringify(buildCard(rows, opts)).includes('could not be read'));
+});
+
+test('alerts: GMT+7 time, how to fix on failure, a green card when it works again', () => {
+  assert.strictEqual(vnTime(new Date('2026-12-03T14:10:01Z')), '03/12 21:10');
+  const down = JSON.stringify(alertCard('down', { since: new Date('2026-12-03T14:10:01Z'), error: 'Buffer refresh refused: refresh_failed', lastOkAt: new Date('2026-12-03T11:10:01Z') }));
+  assert.ok(down.includes('"red"') && down.includes('03/12 21:10') && down.includes('03/12 18:10') && down.includes('BUFFER_REFRESH_TOKEN'));
+  assert.ok(JSON.stringify(alertCard('up', { since: new Date() })).includes('"green"'));
 });
 
 console.log(`\n${passed} passed`);

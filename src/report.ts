@@ -131,6 +131,8 @@ export interface CardOptions {
   today: string;
   /** weekly (default): 7 days, top 5 posts. daily: yesterday, every post of that day. */
   period?: 'weekly' | 'daily';
+  /** The source cannot be read (Buffer sign-in): since when (dd/mm hh:mm GMT+7) and the last good read. */
+  sourceIssue?: { since: string; lastOk: string | null };
 }
 
 /** "2026-11-22" → "Sun 22/11/2026". */
@@ -187,6 +189,7 @@ const T = {
     redeemsChart: (n: number) => `🎟 Code redeems per day · last ${n} days`,
     redeemsStale: (d: string | null) => `⚠️ Code redeems last read ${d ? ddmm(d) : 'never'}: the sign-in may have expired.`,
     redeemNote: 'Code redeems: redemptions of the invite code posted on that channel, by GMT+7 day; someone who got the code elsewhere still counts.',
+    sourceDown: (since: string, lastOk: string | null) => `⚠️ **Buffer could not be read since ${since}** (GMT+7, sign-in failed): every number is the last known one${lastOk ? `, read ${lastOk}` : ''}. The team was alerted to sign in again.`,
     tableNote: 'Overview views: the posts published in the period. Posts: 👁 views · 👥 reach (distinct accounts that saw it) · 💬 engagement (likes + comments + shares + saves) · ⏱ average watch time (videos).',
   },
   zh: {
@@ -225,6 +228,7 @@ const T = {
     redeemsChart: (n: number) => `🎟 每日兑换码使用 · 近 ${n} 天`,
     redeemsStale: (d: string | null) => `⚠️ 兑换码数据最后读取于 ${d ? ddmm(d) : '—'}：登录可能已过期。`,
     redeemNote: '兑换码：该渠道发布的邀请码的兑换次数，按 GMT+7 计日；从其他地方拿到码的人也会计入。',
+    sourceDown: (since: string, lastOk: string | null) => `⚠️ **自 ${since}（GMT+7）起无法读取 Buffer**（登录失效）：所有数字均为最近一次读取的数据${lastOk ? `（${lastOk}）` : ''}。已通知团队重新登录。`,
     tableNote: '概览中的观看：统计期内发布的内容。内容：👁 观看 · 👥 触达（看过的不重复账号数）· 💬 互动（点赞 + 评论 + 分享 + 收藏）· ⏱ 平均观看时长（视频）。',
   },
 };
@@ -526,6 +530,9 @@ function cardBody(rows: PlatformRow[], opts: CardOptions, lang: Lang, size: Size
       rows: tableRows,
     },
   ];
+  if (opts.sourceIssue) {
+    elements.push({ tag: 'markdown', content: `<font color='red'>${t.sourceDown(opts.sourceIssue.since, opts.sourceIssue.lastOk)}</font>` });
+  }
   const lastRead = tracked[0]?.redeems?.lastRead ?? null;
   if (tracked.length && (!lastRead || lastRead < opts.today)) {
     elements.push({ tag: 'markdown', content: `<font color='grey'>${t.redeemsStale(lastRead)}</font>`, text_size: 'notation' });

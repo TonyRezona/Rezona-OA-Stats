@@ -13,6 +13,7 @@
 
 import { pool } from './db';
 import { env } from './http';
+import { recordFailure, recordOk } from './health';
 
 const REFRESH_URL = () => env('BUFFER_REFRESH_URL') || 'https://callbacks.buffer.com/auth/oidc/refresh';
 /** Refresh this long before the token runs out. */
@@ -74,10 +75,48 @@ export async function refreshSession(): Promise<{ token: string; expiresIn: numb
   return { token, expiresIn };
 }
 
+/** Waits between attempts when Buffer refuses a refresh: it may only be a passing failure on its side. */
+export const RETRY_WAITS_MS = [60_000, 180_000];
+/** After a refresh failed every attempt, fail at once for this long (a collect asks once per platform). */
+const FAIL_FAST_MS = 10 * 60_000;
+let failedAt = 0;
+let failure = '';
+let inFlight: Promise<{ token: string; expiresIn: number }> | null = null;
+
+/**
+ * refreshSession, tried again after RETRY_WAITS_MS before giving up. The outcome is recorded
+ * (src/health.ts): a failure alerts OA_ALERT_CHAT once, and the next success says it works again.
+ */
+export function refreshWithRetry(waits = RETRY_WAITS_MS): Promise<{ token: string; expiresIn: number }> {
+  if (failedAt && Date.now() - failedAt < FAIL_FAST_MS) return Promise.reject(new Error(failure));
+  inFlight ??= (async () => {
+    let last: any;
+    for (let i = 0; i <= waits.length; i++) {
+      if (i) {
+        console.warn(`[buffer] ${last?.message || last}; trying again in ${Math.round(waits[i - 1] / 1000)}s`);
+        await new Promise(r => setTimeout(r, waits[i - 1]));
+      }
+      try {
+        const r = await refreshSession();
+        failedAt = 0;
+        await recordOk().catch(err => console.warn(`[buffer] health not saved: ${err?.message || err}`));
+        return r;
+      } catch (err) {
+        last = err;
+      }
+    }
+    failedAt = Date.now();
+    failure = last?.message || String(last);
+    await recordFailure(failure).catch(err => console.warn(`[buffer] health not saved: ${err?.message || err}`));
+    throw last;
+  })().finally(() => { inFlight = null; });
+  return inFlight;
+}
+
 /** A valid access token: the cached one, or a fresh one. */
 export async function sessionToken(): Promise<string> {
   if (cached && cached.expiresAt - MARGIN_MS > Date.now()) return cached.token;
-  return (await refreshSession()).token;
+  return (await refreshWithRetry()).token;
 }
 
 /** Forget the cached token (after Buffer refused it). */

@@ -70,3 +70,13 @@ CREATE TABLE IF NOT EXISTS buffer_session (
   seed        TEXT        NOT NULL,
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Whether the Buffer sign-in works (src/health.ts): when it last did, since when it fails, and when the
+-- alert went out (one alert per failure, one when it works again).
+CREATE TABLE IF NOT EXISTS oa_source_health (
+  source         TEXT        PRIMARY KEY,
+  last_ok_at     TIMESTAMPTZ,
+  failing_since  TIMESTAMPTZ,
+  last_error     TEXT,
+  alerted_at     TIMESTAMPTZ
+);

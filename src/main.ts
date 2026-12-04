@@ -15,7 +15,8 @@ import { buildDigest, publishDigest } from './digest';
 import { env } from './http';
 import { PLATFORM_LABEL } from './types';
 import { resetBuffer } from './collectors/buffer';
-import { refreshSession, sessionConfigured } from './buffer-session';
+import { refreshWithRetry, sessionConfigured } from './buffer-session';
+import { readHealth, vnTime } from './health';
 
 const DAY = 86_400_000;
 
@@ -49,6 +50,13 @@ async function collectAll(save: boolean): Promise<void> {
   }
 }
 
+/** The card's warning line while the Buffer sign-in fails (none when it works or the health is unknown). */
+async function sourceIssue(): Promise<{ since: string; lastOk: string | null } | undefined> {
+  const h = await readHealth().catch(() => null);
+  if (!h?.failingSince) return undefined;
+  return { since: vnTime(h.failingSince), lastOk: h.lastOkAt ? vnTime(h.lastOkAt) : null };
+}
+
 async function sendReport(opts: { to?: string; print?: boolean } = {}): Promise<void> {
   const now = new Date();
   const today = localDate(now);
@@ -59,7 +67,7 @@ async function sendReport(opts: { to?: string; print?: boolean } = {}): Promise<
   const end = new Date(`${today}T00:00:00+07:00`);
   const rows = await loadRows(today, weekAgo, start, end);
   if (!rows.length) { console.warn('[report] no snapshots yet: run a collect first'); return; }
-  const card = buildCard(rows, { from: weekAgo, to: yesterday, today });
+  const card = buildCard(rows, { from: weekAgo, to: yesterday, today, sourceIssue: await sourceIssue() });
   // The weekly card goes in the thread of the hub's weekly merged card when the hub takes it.
   if (!opts.to && !opts.print) {
     const res = await publishDigest(buildDigest(card, { period: 'weekly', from: weekAgo, today }));
@@ -82,7 +90,7 @@ async function sendDaily(opts: { to?: string; print?: boolean; day?: string } = 
   const before = localDate(new Date(Date.now() - DAY));
   const rows = await loadRows(today, before, start, end);
   if (!rows.length) { console.warn('[daily] no snapshots yet: run a collect first'); return; }
-  const card = buildCard(rows, { from: day, to: day, today, period: 'daily' });
+  const card = buildCard(rows, { from: day, to: day, today, period: 'daily', sourceIssue: await sourceIssue() });
   // The daily hub (DIGEST_URL) gets yesterday's numbers, with the card: when it takes the card (to post it in
   // its own card's thread) it is not posted here. Hub off, down or refusing → posted here, as before.
   // Not for another --day, a --to test or --print.
@@ -100,7 +108,7 @@ async function printDigest(): Promise<void> {
   const day = localDate(new Date(Date.now() - DAY));
   const start = new Date(`${day}T00:00:00+07:00`);
   const rows = await loadRows(today, day, start, new Date(start.getTime() + DAY));
-  const card = buildCard(rows, { from: day, to: day, today, period: 'daily' });
+  const card = buildCard(rows, { from: day, to: day, today, period: 'daily', sourceIssue: await sourceIssue() });
   console.log(JSON.stringify(buildDigest(card, { period: 'daily', from: day, today }), null, 2));
   console.log(process.env.DIGEST_URL ? `(sent with the daily card to ${process.env.DIGEST_URL})` : '(DIGEST_URL is not set: the daily card sends no digest)');
 }
@@ -142,7 +150,7 @@ async function main() {
   if (sessionConfigured() && keepAlive !== 'off') {
     if (!cron.validate(keepAlive)) throw new Error(`Invalid OA_BUFFER_REFRESH_CRON "${keepAlive}"`);
     cron.schedule(keepAlive, async () => {
-      try { const r = await refreshSession(); console.log(`[buffer] session refreshed (token for ${r.expiresIn}s)`); }
+      try { const r = await refreshWithRetry(); console.log(`[buffer] session refreshed (token for ${r.expiresIn}s)`); }
       catch (err: any) { console.error(`[buffer] ${err?.message || err}`); }
     }, { timezone: TZ });
   }
